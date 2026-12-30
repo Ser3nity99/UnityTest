@@ -1,0 +1,62 @@
+name: iOS unsigned IPA
+
+# Unity exports the Xcode project on Windows and it is uploaded to the
+# "ios-export" release. This Mac job only compiles it, so no Unity licence
+# or Apple account is needed here.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Download the exported Xcode project
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download ios-export --repo "$GITHUB_REPOSITORY" --pattern ios-xcode.tar.gz
+          mkdir xcode
+          tar -xzf ios-xcode.tar.gz -C xcode
+          # Windows does not keep Unix execute permissions.
+          find xcode -type f \( -name '*.sh' -o -name 'il2cpp' -o -name 'bee_backend' -o -name 'UnityLinker' -o -name 'usymtool*' -o -path '*/build/deploy*' \) -exec chmod +x {} +
+
+      - name: Compile
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild -project xcode/Unity-iPhone.xcodeproj \
+            -scheme Unity-iPhone -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tee xcodebuild.log | grep -E 'error:|warning: Run script|BUILD|^\*\*' || { tail -80 xcodebuild.log; exit 1; }
+
+      - name: Package the IPA
+        run: |
+          app=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          test -n "$app"
+          mkdir Payload
+          cp -R "$app" Payload/
+          zip -qry UnityTest-unsigned.ipa Payload
+          ls -lh UnityTest-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UnityTest-unsigned-ipa
+          path: UnityTest-unsigned.ipa
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: xcodebuild-log
+          path: xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 3
