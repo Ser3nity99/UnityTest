@@ -1,13 +1,14 @@
 name: iOS unsigned IPA
 
-# Unity exports the Xcode project on Windows and it is uploaded to the
-# "ios-export" release. This Mac job only compiles it, so no Unity licence
-# or Apple account is needed here.
+# Unity exports the Xcode project on Windows and it is uploaded to the DRAFT
+# release "xcode-export" (drafts are not public, and the export contains Unity
+# engine files). This Mac job compiles it and puts only the .ipa on the public
+# "ios-export" release. No Unity licence or Apple account is needed here.
 on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # needed to read the draft release and publish the .ipa
 
 concurrency:
   group: ios
@@ -22,7 +23,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download ios-export --repo "$GITHUB_REPOSITORY" --pattern ios-xcode.tar.gz
+          gh release download xcode-export --repo "$GITHUB_REPOSITORY" --pattern ios-xcode.tar.gz
           mkdir xcode
           tar -xzf ios-xcode.tar.gz -C xcode
           # Windows does not keep Unix execute permissions.
@@ -52,6 +53,11 @@ jobs:
           name: UnityTest-unsigned-ipa
           path: UnityTest-unsigned.ipa
           retention-days: 7
+
+      - name: Publish the IPA at a fixed link
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload ios-export UnityTest-unsigned.ipa --clobber --repo "$GITHUB_REPOSITORY"
 
       - uses: actions/upload-artifact@v4
         if: failure()
