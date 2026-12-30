@@ -17,7 +17,9 @@ concurrency:
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    env:
+      IPA: ${{ github.event.repository.name }}-unsigned.ipa
     steps:
       - name: Download the exported Xcode project
         env:
@@ -45,19 +47,19 @@ jobs:
           test -n "$app"
           mkdir Payload
           cp -R "$app" Payload/
-          zip -qry UnityTest-unsigned.ipa Payload
-          ls -lh UnityTest-unsigned.ipa
+          zip -qry "$IPA" Payload
+          ls -lh "$IPA"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: UnityTest-unsigned-ipa
-          path: UnityTest-unsigned.ipa
+          name: unsigned-ipa
+          path: ${{ env.IPA }}
           retention-days: 7
 
       - name: Publish the IPA at a fixed link
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload ios-export UnityTest-unsigned.ipa --clobber --repo "$GITHUB_REPOSITORY"
+        run: gh release upload ios-export "$IPA" --clobber --repo "$GITHUB_REPOSITORY"
 
       - uses: actions/upload-artifact@v4
         if: failure()
